@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CEDIS Petco - Control Operativo</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        petco: {
+                            blue: '#001952',
+                            red: '#E31837',
+                            light: '#F3F4F6',
+                            dark: '#111827'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- SweetAlert2 (Toasts) -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <!-- SheetJS (Excel Export) -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+
+    <!-- html2pdf (PDF Export) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        .dark ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .dark ::-webkit-scrollbar-thumb { background: #4b5563; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        /* Print Styles */
+        @media print {
+            body * { visibility: hidden; }
+            #print-section, #print-section * { visibility: visible; }
+            #print-section { position: absolute; left: 0; top: 0; width: 100%; }
+            .no-print { display: none !important; }
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+        }
+        .dark .glass-panel {
+            background: rgba(31, 41, 55, 0.95);
+        }
+
+        /* Loader */
+        #loader { transition: opacity 0.3s ease; }
+        .spinner {
+            border: 4px solid rgba(0, 25, 82, 0.1);
+            width: 40px; height: 40px; border-radius: 50%;
+            border-left-color: #E31837; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200 transition-colors duration-200">
+
+    <!-- Global Loader -->
+    <div id="loader" class="fixed inset-0 bg-white dark:bg-gray-900 z-50 flex items-center justify-center hidden">
+        <div class="flex flex-col items-center">
+            <div class="spinner mb-4"></div>
+            <h2 class="text-petco-blue dark:text-white font-bold text-xl">CEDIS Petco</h2>
+            <p class="text-sm text-gray-500">Cargando...</p>
+        </div>
+    </div>
+
+    <!-- Login Screen -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-cover bg-center" style="background-image: url('https://images.unsplash.com/photo-1586528116311-ad8c73875084?ixlib=rb-4.0.3&auto=format&fit=crop&w=2000&q=80');">
+        <div class="absolute inset-0 bg-petco-blue opacity-80"></div>
+        <div class="glass-panel relative z-10 w-full max-w-md p-8 rounded-xl shadow-2xl border border-gray-200 dark:border-gray-700">
+            <div class="text-center mb-8">
+                <div class="inline-block bg-white p-3 rounded-full mb-4 shadow-lg">
+                    <i class="fas fa-paw text-4xl text-petco-red"></i>
+                </div>
+                <h1 class="text-3xl font-extrabold text-petco-blue dark:text-white">CEDIS <span class="text-petco-red">Petco</span></h1>
+                <p class="text-gray-500 dark:text-gray-400 mt-2">Control de Horas Extras y Descansos</p>
+            </div>
+            <form id="login-form" class="space-y-6">
+                <div>
+                    <label class="block text-sm font-medium mb-2">Usuario</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400"><i class="fas fa-user"></i></span>
+                        <input type="text" id="login-user" class="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-petco-blue dark:bg-gray-800 dark:border-gray-600 outline-none" required placeholder="admin">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-2">Contraseña</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-gray-400"><i class="fas fa-lock"></i></span>
+                        <input type="password" id="login-pass" class="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-petco-blue dark:bg-gray-800 dark:border-gray-600 outline-none" required placeholder="admin123">
+                    </div>
+                </div>
+                <button type="submit" class="w-full bg-petco-blue hover:bg-blue-800 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition duration-200">
+                    Ingresar
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main App Structure -->
+    <div id="app-container" class="flex h-screen overflow-hidden hidden">
+        
+        <!-- Sidebar -->
+        <aside id="sidebar" class="bg-petco-blue text-white w-64 flex-shrink-0 flex flex-col transition-transform duration-300 transform -translate-x-full md:translate-x-0 absolute md:relative z-40 h-full shadow-xl">
+            <div class="p-6 flex items-center space-x-3 border-b border-blue-800">
+                <i class="fas fa-paw text-petco-red text-2xl"></i>
+                <span class="text-xl font-bold tracking-wider">CEDIS</span>
+                <button id="close-sidebar" class="md:hidden ml-auto text-gray-300 hover:text-white"><i class="fas fa-times"></i></button>
+            </div>
+            
+            <div class="p-4 border-b border-blue-800">
+                <p class="text-sm text-blue-300">Bienvenido,</p>
+                <p id="user-display-name" class="font-bold truncate">Usuario</p>
+                <span id="user-role-badge" class="mt-1 inline-block px-2 py-1 text-xs font-semibold bg-petco-red rounded-full">Rol</span>
+            </div>
+
+            <nav class="flex-1 overflow-y-auto py-4 space-y-1">
+                <a href="#" data-view="dashboard" class="nav-link block px-6 py-3 hover:bg-blue-800 text-sm font-medium transition-colors" data-roles="Administrador">
+                    <i class="fas fa-chart-line w-5"></i> Dashboard / KPIs
+                </a>
+                <a href="#" data-view="horas-extras" class="nav-link block px-6 py-3 hover:bg-blue-800 text-sm font-medium transition-colors" data-roles="Capturista,Supervisor,Administrador">
+                    <i class="fas fa-clock w-5"></i> Horas Extras
+                </a>
+                <a href="#" data-view="descansos" class="nav-link block px-6 py-3 hover:bg-blue-800 text-sm font-medium transition-colors" data-roles="Capturista,Supervisor,Administrador">
+                    <i class="fas fa-calendar-check w-5"></i> Descansos Laborados
+                </a>
+                <a href="#" data-view="reportes" class="nav-link block px-6 py-3 hover:bg-blue-800 text-sm font-medium transition-colors" data-roles="Supervisor,Administrador">
+                    <i class="fas fa-file-invoice w-5"></i> Reportes Semanales
+                </a>
+                <a href="#" data-view="usuarios" class="nav-link block px-6 py-3 hover:bg-blue-800 text-sm font-medium transition-colors" data-roles="Supervisor,Administrador">
+                    <i class="fas fa-users-cog w-5"></i> Admin. Usuarios
+                </a>
+            </nav>
+
+            <div class="p-4 border-t border-blue-800">
+                <button id="btn-change-pass" class="w-full text-left px-2 py-2 text-sm text-blue-200 hover:text-white transition-colors">
+                    <i class="fas fa-key w-5"></i> Cambiar Contraseña
+                </button>
+                <button id="btn-logout" class="w-full text-left px-2 py-2 text-sm text-blue-200 hover:text-white transition-colors mt-2">
+                    <i class="fas fa-sign-out-alt w-5"></i> Cerrar Sesión
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Wrapper -->
+        <div class="flex-1 flex flex-col min-w-0 bg-gray-50 dark:bg-gray-900">
+            
+            <!-- Topbar -->
+            <header class="bg-white dark:bg-gray-800 shadow-sm border-b dark:border-gray-700 h-16 flex items-center justify-between px-4 lg:px-8 z-30">
+                <div class="flex items-center">
+                    <button id="open-sidebar" class="md:hidden text-gray-500 hover:text-gray-700 dark:text-gray-400 mr-4">
+                        <i class="fas fa-bars text-xl"></i>
+                    </button>
+                    <h2 id="page-title" class="text-xl font-bold text-gray-800 dark:text-white">Dashboard</h2>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="theme-toggle" class="text-gray-500 hover:text-gray-700 dark:text-gray-400 focus:outline-none">
+                        <i class="fas fa-moon text-xl dark:hidden"></i>
+                        <i class="fas fa-sun text-xl hidden dark:block text-yellow-400"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Views Container -->
+            <main class="flex-1 overflow-x-hidden overflow-y-auto p-4 lg:p-8" id="main-content">
+                
+                <!-- VIEW: DASHBOARD -->
+                <div id="view-dashboard" class="view-section hidden space-y-6">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <h3 class="text-lg font-bold">Resumen y Dashboard</h3>
+                        <div class="flex flex-wrap items-center gap-2 bg-white dark:bg-gray-800 p-2 rounded-lg shadow-sm border dark:border-gray-700">
+                            <span class="text-sm text-gray-500 font-medium ml-1">Periodo:</span>
+                            <input type="date" id="dash-ini" class="text-sm border rounded p-1.5 dark:bg-gray-700 dark:border-gray-600 outline-none cursor-pointer">
+                            <span class="text-sm text-gray-500">a</span>
+                            <input type="date" id="dash-fin" class="text-sm border rounded p-1.5 dark:bg-gray-700 dark:border-gray-600 outline-none cursor-pointer">
+                            <button id="btn-filter-dash" class="bg-petco-blue hover:bg-blue-800 text-white px-3 py-1.5 rounded transition text-sm font-medium">
+                                <i class="fas fa-filter mr-1"></i> Filtrar
+                            </button>
+                            <button id="btn-clear-dash" class="bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-700 dark:text-gray-200 px-3 py-1.5 rounded transition text-sm font-medium">
+                                Todo
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- KPI Cards -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 border-l-4 border-petco-blue">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm text-gray-500 mb-1">Total Horas Extras</p>
+                                    <h4 class="text-3xl font-bold" id="kpi-total-he">0</h4>
+                                </div>
+                                <div class="bg-blue-100 text-petco-blue p-3 rounded-lg"><i class="fas fa-clock"></i></div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 border-l-4 border-petco-red">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm text-gray-500 mb-1">Descansos Laborados</p>
+                                    <h4 class="text-3xl font-bold" id="kpi-total-dl">0</h4>
+                                </div>
+                                <div class="bg-red-100 text-petco-red p-3 rounded-lg"><i class="fas fa-calendar-check"></i></div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 border-l-4 border-green-500">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm text-gray-500 mb-1">Empleados (HE)</p>
+                                    <h4 class="text-3xl font-bold" id="kpi-emp-he">0</h4>
+                                </div>
+                                <div class="bg-green-100 text-green-600 p-3 rounded-lg"><i class="fas fa-users"></i></div>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 border-l-4 border-yellow-500">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <p class="text-sm text-gray-500 mb-1">Prom. HE / Empleado</p>
+                                    <h4 class="text-3xl font-bold" id="kpi-prom-he">0</h4>
+                                </div>
+                                <div class="bg-yellow-100 text-yellow-600 p-3 rounded-lg"><i class="fas fa-chart-pie"></i></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Row 1 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 flex flex-col">
+                            <h4 class="font-bold mb-4">Horas Extras por Área (Top 5)</h4>
+                            <div class="relative h-64 w-full flex-1">
+                                <canvas id="chartAreaHE"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 flex flex-col">
+                            <h4 class="font-bold mb-4">Tendencia Semanal de Horas Extras</h4>
+                            <div class="relative h-64 w-full flex-1">
+                                <canvas id="chartTrendHE"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Charts Row 2 -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 lg:col-span-1 flex flex-col">
+                            <h4 class="font-bold mb-4">% Participación por Área</h4>
+                            <div class="relative h-64 w-full flex-1">
+                                <canvas id="chartPieArea"></canvas>
+                            </div>
+                        </div>
+                        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 lg:col-span-2">
+                            <h4 class="font-bold mb-4 text-petco-blue dark:text-blue-400"><i class="fas fa-clipboard-list mr-2"></i>Concentrado por Persona (HE y Descansos)</h4>
+                            <div class="overflow-y-auto max-h-64 pr-2 border rounded-lg dark:border-gray-700">
+                                <table class="w-full text-sm text-left">
+                                    <thead class="text-xs text-gray-700 bg-gray-100 dark:bg-gray-700 dark:text-gray-300 sticky top-0 z-10 shadow-sm">
+                                        <tr>
+                                            <th class="px-4 py-3">Nombre</th>
+                                            <th class="px-4 py-3">Área</th>
+                                            <th class="px-4 py-3 text-center">Horas Extras</th>
+                                            <th class="px-4 py-3 text-center">Descansos Lab.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ranking-emp-body">
+                                        <!-- JS Gen -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: HORAS EXTRAS -->
+                <div id="view-horas-extras" class="view-section hidden space-y-6">
+                    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+                        <h3 class="text-lg font-bold mb-4 border-b pb-2">Registrar Horas Extras</h3>
+                        <form id="form-he" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-sm mb-1">No. Empleado <span class="text-red-500">*</span></label>
+                                <div class="flex space-x-2">
+                                    <input type="number" id="he-num-emp" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                                    <button type="button" id="btn-search-emp-he" class="bg-gray-200 dark:bg-gray-600 px-3 rounded hover:bg-gray-300 transition"><i class="fas fa-search"></i></button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Nombre</label>
+                                <input type="text" id="he-nombre" class="w-full p-2 border rounded bg-gray-100 dark:bg-gray-900 cursor-not-allowed" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Puesto</label>
+                                <input type="text" id="he-puesto" class="w-full p-2 border rounded bg-gray-100 dark:bg-gray-900 cursor-not-allowed" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Área Origen</label>
+                                <input type="text" id="he-area-origen" class="w-full p-2 border rounded bg-gray-100 dark:bg-gray-900 cursor-not-allowed" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Área Apoyo <span class="text-red-500">*</span></label>
+                                <select id="he-area-apoyo" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                                    <option value="">Seleccionar...</option>
+                                    <!-- JS Gen -->
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Fecha <span class="text-red-500">*</span></label>
+                                <input type="date" id="he-fecha" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Cantidad Horas <span class="text-red-500">*</span></label>
+                                <select id="he-cantidad" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                                    <option value="1">1 hora</option>
+                                    <option value="2">2 horas</option>
+                                    <option value="3">3 horas</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Hora Inicio <span class="text-red-500">*</span></label>
+                                <input type="time" id="he-inicio" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Hora Fin <span class="text-red-500">*</span></label>
+                                <input type="time" id="he-fin" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                            </div>
+                            <div class="md:col-span-2">
+                                <label class="block text-sm mb-1">Comentarios</label>
+                                <input type="text" id="he-comentarios" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" placeholder="Opcional">
+                            </div>
+                            <div class="md:col-span-1 flex items-end">
+                                <button type="submit" class="w-full bg-petco-blue hover:bg-blue-800 text-white font-bold py-2 px-4 rounded transition">
+                                    <i class="fas fa-save mr-2"></i> Guardar Registro
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+                        <h3 class="text-lg font-bold mb-4">Mis Registros</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-xs text-gray-700 bg-gray-50 dark:bg-gray-700 dark:text-gray-300">
+                                    <tr>
+                                        <th class="px-4 py-2">Fecha</th>
+                                        <th class="px-4 py-2">No. Emp</th>
+                                        <th class="px-4 py-2">Nombre</th>
+                                        <th class="px-4 py-2">Área Apoyo</th>
+                                        <th class="px-4 py-2">Horas</th>
+                                        <th class="px-4 py-2">Horario</th>
+                                        <th class="px-4 py-2 text-center">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-he-body">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: DESCANSOS -->
+                <div id="view-descansos" class="view-section hidden space-y-6">
+                    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+                        <h3 class="text-lg font-bold mb-4 border-b pb-2">Registrar Descanso Laborado</h3>
+                        <form id="form-dl" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-sm mb-1">No. Empleado <span class="text-red-500">*</span></label>
+                                <div class="flex space-x-2">
+                                    <input type="number" id="dl-num-emp" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                                    <button type="button" id="btn-search-emp-dl" class="bg-gray-200 dark:bg-gray-600 px-3 rounded hover:bg-gray-300 transition"><i class="fas fa-search"></i></button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Nombre</label>
+                                <input type="text" id="dl-nombre" class="w-full p-2 border rounded bg-gray-100 dark:bg-gray-900 cursor-not-allowed" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Área Origen</label>
+                                <input type="text" id="dl-area" class="w-full p-2 border rounded bg-gray-100 dark:bg-gray-900 cursor-not-allowed" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Área Apoyo <span class="text-red-500">*</span></label>
+                                <select id="dl-area-apoyo" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                                    <option value="">Seleccionar...</option>
+                                    <!-- JS Gen -->
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Fecha Descanso <span class="text-red-500">*</span></label>
+                                <input type="date" id="dl-fecha" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                            </div>
+                            <div class="md:col-span-1">
+                                <label class="block text-sm mb-1">Comentarios</label>
+                                <input type="text" id="dl-comentarios" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" placeholder="Motivo o justificación (Opcional)">
+                            </div>
+                            <div class="md:col-span-3 flex justify-end mt-2">
+                                <button type="submit" class="bg-petco-red hover:bg-red-700 text-white font-bold py-2 px-6 rounded transition">
+                                    <i class="fas fa-save mr-2"></i> Guardar Descanso
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+                        <h3 class="text-lg font-bold mb-4">Registros de Descansos</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-xs text-gray-700 bg-gray-50 dark:bg-gray-700 dark:text-gray-300">
+                                    <tr>
+                                        <th class="px-4 py-2">Fecha</th>
+                                        <th class="px-4 py-2">No. Emp</th>
+                                        <th class="px-4 py-2">Nombre</th>
+                                        <th class="px-4 py-2">Área Origen</th>
+                                        <th class="px-4 py-2">Área Apoyo</th>
+                                        <th class="px-4 py-2">Comentarios</th>
+                                        <th class="px-4 py-2 text-center">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-dl-body">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: REPORTES -->
+                <div id="view-reportes" class="view-section hidden space-y-6">
+                    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 no-print">
+                        <h3 class="text-lg font-bold mb-4">Generador de Reportes</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                            <div>
+                                <label class="block text-sm mb-1">Tipo de Reporte</label>
+                                <select id="rep-tipo" class="w-full p-2 border rounded dark:bg-gray-700">
+                                    <option value="he">Horas Extras</option>
+                                    <option value="dl">Descansos Laborados</option>
+                                    <option value="ambos">Consolidado</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Fecha Inicio</label>
+                                <input type="date" id="rep-inicio" class="w-full p-2 border rounded dark:bg-gray-700">
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Fecha Fin</label>
+                                <input type="date" id="rep-fin" class="w-full p-2 border rounded dark:bg-gray-700">
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Área (Opcional)</label>
+                                <select id="rep-area" class="w-full p-2 border rounded dark:bg-gray-700">
+                                    <option value="all">Todas las áreas</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="flex space-x-3">
+                            <button id="btn-generate-report" class="bg-petco-blue hover:bg-blue-800 text-white px-4 py-2 rounded">Generar Vista</button>
+                            <button id="btn-print-report" class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded hidden"><i class="fas fa-print"></i> Imprimir/PDF</button>
+                            <button id="btn-excel-report" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded hidden"><i class="fas fa-file-excel"></i> Excel</button>
+                        </div>
+                    </div>
+
+                    <!-- Zona de Impresión -->
+                    <div id="print-section" class="bg-white text-black p-8 hidden rounded-xl shadow-sm border">
+                        <div class="flex justify-between items-center border-b-2 border-petco-blue pb-4 mb-6">
+                            <div>
+                                <h1 class="text-2xl font-black text-petco-blue">PETCO <span class="text-petco-red">CEDIS</span></h1>
+                                <p class="text-sm">Reporte Semanal Operativo</p>
+                            </div>
+                            <div class="text-right text-sm">
+                                <p><strong>Fecha Impresión:</strong> <span id="print-date"></span></p>
+                                <p><strong>Periodo:</strong> <span id="print-period"></span></p>
+                                <p><strong>Área:</strong> <span id="print-area-lbl">Todas</span></p>
+                            </div>
+                        </div>
+
+                        <div id="print-content" class="mb-8"></div>
+
+                        <div class="grid grid-cols-3 gap-8 mt-16 pt-8 border-t text-center">
+                            <div>
+                                <div class="border-b border-black w-48 mx-auto mb-2"></div>
+                                <p class="text-sm font-bold">Firma Supervisor</p>
+                            </div>
+                            <div>
+                                <div class="border-b border-black w-48 mx-auto mb-2"></div>
+                                <p class="text-sm font-bold">Firma Gerente Área</p>
+                            </div>
+                            <div>
+                                <div class="border-b border-black w-48 mx-auto mb-2"></div>
+                                <p class="text-sm font-bold">Recursos Humanos</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: USUARIOS -->
+                <div id="view-usuarios" class="view-section hidden space-y-6">
+                    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+                        <h3 class="text-lg font-bold mb-4 border-b pb-2">Alta de Usuarios</h3>
+                        <form id="form-user" class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label class="block text-sm mb-1">No. Empleado <span class="text-red-500">*</span></label>
+                                <div class="flex space-x-2">
+                                    <input type="number" id="usr-num-emp" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                                    <button type="button" id="btn-search-emp-usr" class="bg-gray-200 dark:bg-gray-600 px-3 rounded hover:bg-gray-300 transition"><i class="fas fa-search"></i></button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Nombre</label>
+                                <input type="text" id="usr-nombre" class="w-full p-2 border rounded bg-gray-100 dark:bg-gray-900 cursor-not-allowed" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Área / Puesto</label>
+                                <input type="text" id="usr-area" class="w-full p-2 border rounded bg-gray-100 dark:bg-gray-900 cursor-not-allowed" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Rol Sistema <span class="text-red-500">*</span></label>
+                                <select id="usr-rol" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                                    <option value="Capturista">Capturista</option>
+                                    <option value="Supervisor">Supervisor</option>
+                                    <option value="Administrador">Administrador</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Usuario (Login) <span class="text-red-500">*</span></label>
+                                <input type="text" id="usr-login" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm mb-1">Contraseña <span class="text-red-500">*</span></label>
+                                <input type="password" id="usr-pass" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                            </div>
+                            <div class="md:col-span-2 flex items-end">
+                                <button type="submit" class="bg-petco-blue hover:bg-blue-800 text-white font-bold py-2 px-6 rounded transition">
+                                    <i class="fas fa-user-plus mr-2"></i> Crear Usuario
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
+                        <h3 class="text-lg font-bold mb-4">Usuarios Activos</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-xs text-gray-700 bg-gray-50 dark:bg-gray-700 dark:text-gray-300">
+                                    <tr>
+                                        <th class="px-4 py-2">No. Emp</th>
+                                        <th class="px-4 py-2">Nombre</th>
+                                        <th class="px-4 py-2">Usuario</th>
+                                        <th class="px-4 py-2">Rol</th>
+                                        <th class="px-4 py-2">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-usr-body">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- Modal Cambio de Contraseña -->
+    <div id="modal-password" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center hidden">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 w-full max-w-sm">
+            <h3 class="text-xl font-bold mb-4 text-gray-800 dark:text-white">Cambiar Contraseña</h3>
+            <form id="form-change-pass" class="space-y-4">
+                <div>
+                    <label class="block text-sm mb-1 text-gray-700 dark:text-gray-300">Contraseña Actual</label>
+                    <input type="password" id="pass-current" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1 text-gray-700 dark:text-gray-300">Nueva Contraseña</label>
+                    <input type="password" id="pass-new" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1 text-gray-700 dark:text-gray-300">Confirmar Nueva Contraseña</label>
+                    <input type="password" id="pass-confirm" class="w-full p-2 border rounded dark:bg-gray-700 outline-none" required>
+                </div>
+                <div class="flex justify-end space-x-2 mt-4">
+                    <button type="button" id="btn-close-pass" class="px-4 py-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-petco-blue text-white rounded hover:bg-blue-800 transition">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw1ErPk3KlfnakkKJMLMIGJsxfZg90nISCypd4kD-MQLLOBceFUIeDlLshpDX_Z4Co/exec";
+        const USE_MOCK_DB = false;
+
+        const MOCK_DB = {
+            plantilla: [{ id: "1001", nombre: "Juan Perez", puesto: "Montacarguista", area: "Recibo" }],
+            deptos: ["Recibo", "Surtido", "Embarques", "Inventarios"],
+            usuarios: [{ empId: "0000", nombre: "Admin Master", area: "Sistemas", login: "admin", pass: "admin123", rol: "Administrador" }],
+            horasExtras: [],
+            descansos: []
+        };
+
+        window.APP_DATA = null;
+
+        const DB = {
+            get: (table) => {
+                if (USE_MOCK_DB) {
+                    const data = JSON.parse(localStorage.getItem('petco_db'));
+                    return data[table] || [];
+                } else {
+                    return window.APP_DATA ? (window.APP_DATA[table] || []) : [];
+                }
+            },
+            save: async (table, item) => {
+                item.id = Date.now();
+                item.timestamp = Date.now();
+
+                if (USE_MOCK_DB) {
+                    const data = JSON.parse(localStorage.getItem('petco_db'));
+                    data[table].push(item);
+                    localStorage.setItem('petco_db', JSON.stringify(data));
+                    return {status: 'success'};
+                } else {
+                    if(!window.APP_DATA[table]) window.APP_DATA[table] = [];
+                    window.APP_DATA[table].push(item);
+
+                    try {
+                        const response = await fetch(APPS_SCRIPT_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ action: 'save_' + table, payload: item })
+                        });
+                        return await response.json();
+                    } catch (error) {
+                        UI.toast("Guardado localmente, pero falló envío a la nube", "warning");
+                        return {status: 'error'};
+                    }
+                }
+            },
+            delete: async (table, id) => {
+                if(window.APP_DATA[table]) {
+                    window.APP_DATA[table] = window.APP_DATA[table].filter(i => i.id != id);
+                }
+                UI.toast("Eliminado de la vista", "info");
+                return {status: 'success'};
+            }
+        };
+
+        let currentUser = JSON.parse(sessionStorage.getItem('petco_user')) || null;
+        let chartInstances = {};
+
+        const UI = {
+            showLoader: () => document.getElementById('loader').classList.remove('hidden'),
+            hideLoader: () => document.getElementById('loader').classList.add('hidden'),
+            toast: (msg, icon='success') => {
+                Swal.fire({ toast: true, position: 'top-end', icon: icon, title: msg, showConfirmButton: false, timer: 3000 });
+            }
+        };
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            initTheme();
+            bindEvents();
+            
+            if (!USE_MOCK_DB) {
+                await fetchInitialData();
+            } else {
+                if (!localStorage.getItem('petco_db')) {
+                    localStorage.setItem('petco_db', JSON.stringify(MOCK_DB));
+                }
+                window.APP_DATA = JSON.parse(localStorage.getItem('petco_db'));
+            }
+
+            if (currentUser) {
+                initApp();
+            } else {
+                document.getElementById('login-screen').classList.remove('hidden');
+            }
+        });
+
+        async function fetchInitialData() {
+            UI.showLoader();
+            const loaderText = document.querySelector('#loader p');
+            if (loaderText) loaderText.innerText = "Conectando a Google Sheets...";
+            
+            try {
+                const response = await fetch(APPS_SCRIPT_URL);
+                const data = await response.json();
+                
+                window.APP_DATA = {
+                    plantilla: data.plantilla || [],
+                    deptos: data.deptos || [],
+                    usuarios: data.usuarios || [],
+                    horasExtras: data.horasExtras || [],
+                    descansos: data.descansos || []
+                };
+                
+                if (loaderText) loaderText.innerText = "Cargando...";
+            } catch (error) {
+                Swal.fire('Error de Conexión', 'No se pudo conectar con Google Sheets.', 'error');
+                window.APP_DATA = { plantilla:[], deptos:[], usuarios:[], horasExtras:[], descansos:[] };
+            }
+            UI.hideLoader();
+        }
+
+        function initTheme() {
+            const isDark = localStorage.getItem('theme') === 'dark';
+            if (isDark) document.documentElement.classList.add('dark');
+        }
+
+        function toggleTheme() {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            updateChartsTheme();
+        }
+
+        function initApp() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-container').classList.remove('hidden');
+            
+            document.getElementById('user-display-name').innerText = currentUser.nombre;
+            document.getElementById('user-role-badge').innerText = currentUser.rol;
+
+            loadDeptosSelects();
+            applyRolePermissions();
+            
+            if(currentUser.rol === 'Administrador') switchView('dashboard');
+            else switchView('horas-extras');
+        }
+
+        function applyRolePermissions() {
+            const links = document.querySelectorAll('.nav-link');
+            links.forEach(link => {
+                const roles = link.getAttribute('data-roles').split(',');
+                if (roles.includes(currentUser.rol)) {
+                    link.style.display = 'block';
+                } else {
+                    link.style.display = 'none';
+                }
+            });
+        }
+
+        function switchView(viewId) {
+            UI.showLoader();
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('bg-blue-800', 'border-l-4', 'border-petco-red'));
+            
+            const activeView = document.getElementById(`view-${viewId}`);
+            if(activeView) activeView.classList.remove('hidden');
+            
+            const activeLink = document.querySelector(`.nav-link[data-view="${viewId}"]`);
+            if(activeLink) {
+                activeLink.classList.add('bg-blue-800', 'border-l-4', 'border-petco-red');
+                document.getElementById('page-title').innerText = activeLink.innerText.trim();
+            }
+
+            setTimeout(() => {
+                if(viewId === 'dashboard') loadDashboard();
+                if(viewId === 'horas-extras') loadTablaHE();
+                if(viewId === 'descansos') loadTablaDL();
+                if(viewId === 'usuarios') loadTablaUsuarios();
+                if(window.innerWidth < 768) document.getElementById('sidebar').classList.add('-translate-x-full');
+                UI.hideLoader();
+            }, 300);
+        }
+
+        function bindEvents() {
+            // Login
+            document.getElementById('login-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const u = document.getElementById('login-user').value.trim();
+                const p = document.getElementById('login-pass').value.trim();
+                const users = DB.get('usuarios');
+                
+                const user = users.find(x => String(x.login).trim() === u && String(x.pass).trim() === p);
+                
+                if (user) {
+                    currentUser = user;
+                    sessionStorage.setItem('petco_user', JSON.stringify(user));
+                    initApp();
+                    UI.toast(`Bienvenido ${user.nombre}`);
+                } else {
+                    Swal.fire('Error', 'Usuario o contraseña incorrectos', 'error');
+                }
+            });
+
+            // Logout
+            document.getElementById('btn-logout').addEventListener('click', () => {
+                sessionStorage.removeItem('petco_user');
+                location.reload();
+            });
+
+            // Modal Cambiar Contraseña
+            document.getElementById('btn-change-pass').addEventListener('click', () => {
+                document.getElementById('modal-password').classList.remove('hidden');
+            });
+
+            document.getElementById('btn-close-pass').addEventListener('click', () => {
+                document.getElementById('modal-password').classList.add('hidden');
+                document.getElementById('form-change-pass').reset();
+            });
+
+            document.getElementById('form-change-pass').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const curr = document.getElementById('pass-current').value;
+                const newP = document.getElementById('pass-new').value;
+                const conf = document.getElementById('pass-confirm').value;
+
+                if (String(curr).trim() !== String(currentUser.pass).trim()) {
+                    return UI.toast('La contraseña actual es incorrecta', 'error');
+                }
+                if (newP !== conf) {
+                    return UI.toast('Las nuevas contraseñas no coinciden', 'error');
+                }
+
+                UI.showLoader();
+                try {
+                    currentUser.pass = newP;
+                    sessionStorage.setItem('petco_user', JSON.stringify(currentUser));
+                    
+                    if(window.APP_DATA && window.APP_DATA['usuarios']) {
+                        const uIndex = window.APP_DATA['usuarios'].findIndex(u => String(u.login) === String(currentUser.login));
+                        if(uIndex > -1) window.APP_DATA['usuarios'][uIndex].pass = newP;
+                    }
+
+                    if (!USE_MOCK_DB) {
+                        await fetch(APPS_SCRIPT_URL, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ action: 'update_password', payload: { login: currentUser.login, newPass: newP } })
+                        });
+                    }
+                    
+                    UI.hideLoader();
+                    UI.toast('Contraseña actualizada correctamente');
+                    document.getElementById('modal-password').classList.add('hidden');
+                    document.getElementById('form-change-pass').reset();
+
+                } catch (error) {
+                    UI.hideLoader();
+                    UI.toast('Error al actualizar contraseña', 'error');
+                }
+            });
+
+            // Navegación Sidebar
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    switchView(e.currentTarget.getAttribute('data-view'));
+                });
+            });
+
+            document.getElementById('open-sidebar').addEventListener('click', () => {
+                document.getElementById('sidebar').classList.remove('-translate-x-full');
+            });
+            document.getElementById('close-sidebar').addEventListener('click', () => {
+                document.getElementById('sidebar').classList.add('-translate-x-full');
+            });
+
+            document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
+
+            // Búsquedas de Empleados
+            document.getElementById('btn-search-emp-he').addEventListener('click', () => lookupEmp('he'));
+            document.getElementById('he-num-emp').addEventListener('blur', () => lookupEmp('he'));
+            
+            document.getElementById('btn-search-emp-dl').addEventListener('click', () => lookupEmp('dl'));
+            document.getElementById('dl-num-emp').addEventListener('blur', () => lookupEmp('dl'));
+
+            document.getElementById('btn-search-emp-usr').addEventListener('click', () => lookupEmp('usr'));
+            document.getElementById('usr-num-emp').addEventListener('blur', () => lookupEmp('usr'));
+
+            // Filtros Dashboard
+            const btnFilterDash = document.getElementById('btn-filter-dash');
+            if(btnFilterDash) btnFilterDash.addEventListener('click', loadDashboard);
+            
+            const btnClearDash = document.getElementById('btn-clear-dash');
+            if(btnClearDash) {
+                btnClearDash.addEventListener('click', () => {
+                    document.getElementById('dash-ini').value = '';
+                    document.getElementById('dash-fin').value = '';
+                    loadDashboard();
+                });
+            }
+
+            // Forms Submit
+            document.getElementById('form-he').addEventListener('submit', saveHE);
+            document.getElementById('form-dl').addEventListener('submit', saveDL);
+            document.getElementById('form-user').addEventListener('submit', saveUser);
+
+            // Botones de Reporte
+            document.getElementById('btn-generate-report').addEventListener('click', generateReportPreview);
+            document.getElementById('btn-print-report').addEventListener('click', () => window.print());
+            document.getElementById('btn-excel-report').addEventListener('click', exportExcel);
+        }
+
+        function loadDeptosSelects() {
+            const deptos = DB.get('deptos');
+            const selectApoyoHE = document.getElementById('he-area-apoyo');
+            const selectApoyoDL = document.getElementById('dl-area-apoyo');
+            const selectRepArea = document.getElementById('rep-area');
+            
+            selectApoyoHE.innerHTML = '<option value="">Seleccionar...</option>';
+            selectApoyoDL.innerHTML = '<option value="">Seleccionar...</option>';
+            selectRepArea.innerHTML = '<option value="all">Todas las áreas</option>';
+            
+            deptos.forEach(d => {
+                selectApoyoHE.innerHTML += `<option value="${d}">${d}</option>`;
+                selectApoyoDL.innerHTML += `<option value="${d}">${d}</option>`;
+                selectRepArea.innerHTML += `<option value="${d}">${d}</option>`;
+            });
+        }
+
+        function lookupEmp(prefix) {
+            const idInput = document.getElementById(`${prefix}-num-emp`).value.trim();
+            if(!idInput) return;
+            
+            const plantilla = DB.get('plantilla');
+            const emp = plantilla.find(e => String(e.id).trim() === idInput);
+            
+            if(emp) {
+                document.getElementById(`${prefix}-nombre`).value = emp.nombre;
+                if(prefix === 'he') {
+                    document.getElementById('he-puesto').value = emp.puesto;
+                    document.getElementById('he-area-origen').value = emp.area;
+                }
+                if(prefix === 'dl') {
+                    document.getElementById('dl-area').value = emp.area;
+                }
+                if(prefix === 'usr') {
+                    document.getElementById('usr-area').value = `${emp.area} - ${emp.puesto}`;
+                }
+            } else {
+                UI.toast('Empleado no encontrado en Plantilla', 'warning');
+                document.getElementById(`${prefix}-nombre`).value = '';
+            }
+        }
+
+        async function saveHE(e) {
+            e.preventDefault();
+            if(!document.getElementById('he-nombre').value) return UI.toast('Busque un empleado válido', 'error');
+            
+            const payload = {
+                empId: document.getElementById('he-num-emp').value,
+                nombre: document.getElementById('he-nombre').value,
+                puesto: document.getElementById('he-puesto').value,
+                areaOrigen: document.getElementById('he-area-origen').value,
+                areaApoyo: document.getElementById('he-area-apoyo').value,
+                fecha: document.getElementById('he-fecha').value,
+                horas: document.getElementById('he-cantidad').value,
+                inicio: document.getElementById('he-inicio').value,
+                fin: document.getElementById('he-fin').value,
+                comentarios: document.getElementById('he-comentarios').value,
+                creadoPor: currentUser.login
+            };
+
+            UI.showLoader();
+            await DB.save('horasExtras', payload);
+            UI.hideLoader();
+            UI.toast('Hora Extra registrada');
+            document.getElementById('form-he').reset();
+            loadTablaHE();
+        }
+
+        async function saveDL(e) {
+            e.preventDefault();
+            if(!document.getElementById('dl-nombre').value) return UI.toast('Busque un empleado válido', 'error');
+            
+            const payload = {
+                empId: document.getElementById('dl-num-emp').value,
+                nombre: document.getElementById('dl-nombre').value,
+                area: document.getElementById('dl-area').value,
+                areaApoyo: document.getElementById('dl-area-apoyo').value,
+                fecha: document.getElementById('dl-fecha').value,
+                comentarios: document.getElementById('dl-comentarios').value,
+                creadoPor: currentUser.login
+            };
+
+            UI.showLoader();
+            await DB.save('descansos', payload);
+            UI.hideLoader();
+            UI.toast('Descanso registrado');
+            document.getElementById('form-dl').reset();
+            loadTablaDL();
+        }
+
+        async function saveUser(e) {
+            e.preventDefault();
+            const payload = {
+                empId: document.getElementById('usr-num-emp').value,
+                nombre: document.getElementById('usr-nombre').value,
+                area: document.getElementById('usr-area').value.split(' - ')[0] || '',
+                login: document.getElementById('usr-login').value,
+                pass: document.getElementById('usr-pass').value,
+                rol: document.getElementById('usr-rol').value
+            };
+            
+            await DB.save('usuarios', payload);
+            UI.toast('Usuario Creado');
+            document.getElementById('form-user').reset();
+            loadTablaUsuarios();
+        }
+
+        async function deleteRecord(table, id) {
+            if(currentUser.rol === 'Capturista') return UI.toast('No tienes permisos para eliminar', 'error');
+            
+            const result = await Swal.fire({
+                title: '¿Eliminar registro?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#E31837',
+                confirmButtonText: 'Sí, eliminar'
+            });
+
+            if (result.isConfirmed) {
+                await DB.delete(table, id);
+                if(table === 'horasExtras') loadTablaHE();
+                if(table === 'descansos') loadTablaDL();
+                if(table === 'usuarios') loadTablaUsuarios();
+            }
+        }
+
+        function loadTablaHE() {
+            const heData = DB.get('horasExtras');
+            let filteredData = heData;
+            if(currentUser.rol === 'Capturista') {
+                filteredData = heData.filter(d => d.creadoPor === currentUser.login || d.empId === currentUser.empId);
+            } else if (currentUser.rol === 'Supervisor') {
+                filteredData = heData.filter(d => d.areaOrigen === currentUser.area || d.areaApoyo === currentUser.area || d.creadoPor === currentUser.login);
+            }
+            
+            filteredData.sort((a,b) => new Date(b.fecha) - new Date(a.fecha));
+
+            const tbody = document.getElementById('table-he-body');
+            tbody.innerHTML = '';
+            
+            filteredData.slice(0, 50).forEach(d => { 
+                tbody.innerHTML += `
+                    <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+                        <td class="px-4 py-3">${d.fecha}</td>
+                        <td class="px-4 py-3">${d.empId}</td>
+                        <td class="px-4 py-3 font-medium">${d.nombre}</td>
+                        <td class="px-4 py-3">${d.areaApoyo}</td>
+                        <td class="px-4 py-3 font-bold text-petco-blue dark:text-blue-400">${d.horas}h</td>
+                        <td class="px-4 py-3">${d.inicio} - ${d.fin}</td>
+                        <td class="px-4 py-3 text-center">
+                            ${(currentUser.rol !== 'Capturista') ? `<button onclick="deleteRecord('horasExtras', ${d.id})" class="text-red-500 hover:text-red-700"><i class="fas fa-trash"></i></button>` : '-'}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function loadTablaDL() {
+            const dlData = DB.get('descansos');
+            let filteredData = dlData;
+            filteredData.sort((a,b) => new Date(b.fecha) - new Date(a.fecha));
+
+            const tbody = document.getElementById('table-dl-body');
+            tbody.innerHTML = '';
+            
+            filteredData.forEach(d => {
+                tbody.innerHTML += `
+                    <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+                        <td class="px-4 py-3">${d.fecha}</td>
+                        <td class="px-4 py-3">${d.empId}</td>
+                        <td class="px-4 py-3 font-medium">${d.nombre}</td>
+                        <td class="px-4 py-3">${d.area}</td>
+                        <td class="px-4 py-3 text-petco-red font-bold">${d.areaApoyo || '-'}</td>
+                        <td class="px-4 py-3 text-xs text-gray-500">${d.comentarios || '-'}</td>
+                        <td class="px-4 py-3 text-center">
+                            ${(currentUser.rol !== 'Capturista') ? `<button onclick="deleteRecord('descansos', ${d.id})" class="text-red-500 hover:text-red-700"><i class="fas fa-trash"></i></button>` : '-'}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function loadTablaUsuarios() {
+            const users = DB.get('usuarios');
+            const tbody = document.getElementById('table-usr-body');
+            tbody.innerHTML = '';
+            
+            users.forEach(u => {
+                tbody.innerHTML += `
+                    <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 transition">
+                        <td class="px-4 py-3">${u.empId}</td>
+                        <td class="px-4 py-3">${u.nombre}</td>
+                        <td class="px-4 py-3">${u.login}</td>
+                        <td class="px-4 py-3"><span class="px-2 py-1 text-xs rounded-full bg-gray-200 dark:bg-gray-600">${u.rol}</span></td>
+                        <td class="px-4 py-3 text-center">
+                            ${u.login !== 'admin' ? `<button onclick="deleteRecord('usuarios', ${u.id || `'${u.login}'`})" class="text-red-500 hover:text-red-700"><i class="fas fa-trash"></i></button>` : '-'}
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function loadDashboard() {
+            let heData = DB.get('horasExtras');
+            let dlData = DB.get('descansos');
+
+            const ini = document.getElementById('dash-ini').value;
+            const fin = document.getElementById('dash-fin').value;
+
+            // Filtrar por fechas si están seleccionadas
+            if (ini && fin) {
+                heData = heData.filter(d => d.fecha >= ini && d.fecha <= fin);
+                dlData = dlData.filter(d => d.fecha >= ini && d.fecha <= fin);
+            }
+
+            const totalHE = heData.reduce((sum, curr) => sum + parseInt(curr.horas || 0), 0);
+            const totalDL = dlData.length;
+            const uniqueEmpHE = new Set(heData.map(d => d.empId)).size;
+            const promHE = uniqueEmpHE > 0 ? (totalHE / uniqueEmpHE).toFixed(1) : 0;
+
+            document.getElementById('kpi-total-he').innerText = totalHE;
+            document.getElementById('kpi-total-dl').innerText = totalDL;
+            document.getElementById('kpi-emp-he').innerText = uniqueEmpHE;
+            document.getElementById('kpi-prom-he').innerText = promHE;
+
+            const themeConfig = getChartTheme();
+
+            // 1. Chart Area
+            const hePorArea = {};
+            heData.forEach(d => {
+                hePorArea[d.areaApoyo] = (hePorArea[d.areaApoyo] || 0) + parseInt(d.horas);
+            });
+            const areasSorted = Object.entries(hePorArea).sort((a,b) => b[1] - a[1]).slice(0,5);
+
+            renderChart('chartAreaHE', 'bar', {
+                labels: areasSorted.map(a => a[0]),
+                datasets: [{
+                    label: 'Horas Extras',
+                    data: areasSorted.map(a => a[1]),
+                    backgroundColor: '#E31837',
+                    borderRadius: 4
+                }]
+            }, themeConfig);
+
+            // 2. Chart Trend
+            const hePorFecha = {};
+            heData.forEach(d => {
+                hePorFecha[d.fecha] = (hePorFecha[d.fecha] || 0) + parseInt(d.horas);
+            });
+            const fechasSorted = Object.keys(hePorFecha).sort().slice(-7);
+            
+            renderChart('chartTrendHE', 'line', {
+                labels: fechasSorted,
+                datasets: [{
+                    label: 'Horas Extras Totales',
+                    data: fechasSorted.map(f => hePorFecha[f]),
+                    borderColor: '#001952',
+                    backgroundColor: 'rgba(0, 25, 82, 0.1)',
+                    tension: 0.3,
+                    fill: true
+                }]
+            }, themeConfig);
+
+            // 3. Chart Pie
+            renderChart('chartPieArea', 'doughnut', {
+                labels: Object.keys(hePorArea),
+                datasets: [{
+                    data: Object.values(hePorArea),
+                    backgroundColor: ['#001952', '#E31837', '#4CAF50', '#FFC107', '#9C27B0', '#00BCD4']
+                }]
+            }, themeConfig);
+
+            // 4. Concentrado por Persona (HE y DL combinados)
+            const concentrado = {};
+            
+            // Sumar Horas Extras
+            heData.forEach(d => {
+                if(!concentrado[d.empId]) concentrado[d.empId] = { nombre: d.nombre, area: d.areaOrigen || '-', he: 0, dl: 0 };
+                concentrado[d.empId].he += parseInt(d.horas);
+            });
+            
+            // Sumar Descansos Laborados
+            dlData.forEach(d => {
+                if(!concentrado[d.empId]) concentrado[d.empId] = { nombre: d.nombre, area: d.area || '-', he: 0, dl: 0 };
+                concentrado[d.empId].dl += 1;
+            });
+
+            // Ordenar de mayor a menor (por horas extras + descansos)
+            const empsSorted = Object.values(concentrado).sort((a,b) => (b.he + (b.dl * 8)) - (a.he + (a.dl * 8)));
+            
+            const tbodyRank = document.getElementById('ranking-emp-body');
+            tbodyRank.innerHTML = '';
+            
+            if(empsSorted.length === 0) {
+                tbodyRank.innerHTML = '<tr><td colspan="4" class="px-4 py-4 text-center text-gray-500">No hay registros en este periodo</td></tr>';
+            } else {
+                empsSorted.forEach(e => {
+                    tbodyRank.innerHTML += `
+                        <tr class="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition">
+                            <td class="px-4 py-2 font-medium">${e.nombre}</td>
+                            <td class="px-4 py-2 text-xs text-gray-600 dark:text-gray-400">${e.area}</td>
+                            <td class="px-4 py-2 text-center font-bold text-petco-blue dark:text-blue-400">${e.he > 0 ? e.he + 'h' : '-'}</td>
+                            <td class="px-4 py-2 text-center font-bold text-petco-red">${e.dl > 0 ? e.dl : '-'}</td>
+                        </tr>
+                    `;
+                });
+            }
+        }
+
+        function getChartTheme() {
+            const isDark = document.documentElement.classList.contains('dark');
+            return {
+                color: isDark ? '#e5e7eb' : '#374151',
+                gridColor: isDark ? '#374151' : '#e5e7eb'
+            };
+        }
+
+        function renderChart(canvasId, type, data, theme) {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            if(chartInstances[canvasId]) chartInstances[canvasId].destroy();
+
+            const options = {
+                responsive: true,
+                maintainAspectRatio: false,
+                color: theme.color,
+                plugins: { legend: { labels: { color: theme.color } } }
+            };
+
+            if (type === 'bar' || type === 'line') {
+                options.scales = {
+                    x: { ticks: { color: theme.color }, grid: { color: theme.gridColor } },
+                    y: { ticks: { color: theme.color }, grid: { color: theme.gridColor } }
+                };
+            }
+
+            chartInstances[canvasId] = new Chart(ctx, { type, data, options });
+        }
+
+        function updateChartsTheme() {
+            if(document.getElementById('view-dashboard').classList.contains('hidden')) return;
+            loadDashboard(); 
+        }
+
+        function generateReportPreview() {
+            const tipo = document.getElementById('rep-tipo').value;
+            const ini = document.getElementById('rep-inicio').value;
+            const fin = document.getElementById('rep-fin').value;
+            const area = document.getElementById('rep-area').value;
+
+            if(!ini || !fin) return UI.toast('Seleccione un rango de fechas', 'warning');
+
+            let data = [];
+            if(tipo === 'he' || tipo === 'ambos') data = data.concat(DB.get('horasExtras').map(d => ({...d, tipoDesc: 'Hora Extra'})));
+            if(tipo === 'dl' || tipo === 'ambos') data = data.concat(DB.get('descansos').map(d => ({...d, tipoDesc: 'Descanso Laborado', horas: '-'})));
+
+            data = data.filter(d => d.fecha >= ini && d.fecha <= fin);
+            if(area !== 'all') data = data.filter(d => (d.areaApoyo === area || d.area === area));
+
+            data.sort((a,b) => new Date(a.fecha) - new Date(b.fecha));
+
+            document.getElementById('print-date').innerText = new Date().toLocaleDateString();
+            document.getElementById('print-period').innerText = `${ini} a ${fin}`;
+            document.getElementById('print-area-lbl').innerText = area === 'all' ? 'Todas' : area;
+
+            let html = `
+                <table class="w-full text-sm text-left border-collapse border border-gray-300">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="border p-2">Fecha</th>
+                            <th class="border p-2">Tipo</th>
+                            <th class="border p-2">No. Emp</th>
+                            <th class="border p-2">Nombre</th>
+                            <th class="border p-2">Área Apoyo</th>
+                            <th class="border p-2 text-center">Horario (De - A)</th>
+                            <th class="border p-2 text-center">Total Horas</th>
+                            <th class="border p-2">Firma Colaborador</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+
+            if(data.length === 0) {
+                html += `<tr><td colspan="8" class="border p-4 text-center">No hay registros en este periodo</td></tr>`;
+            } else {
+                data.forEach(d => {
+                    let horario = (d.inicio && d.fin) ? `${d.inicio} - ${d.fin}` : 'N/A';
+                    
+                    html += `
+                        <tr>
+                            <td class="border p-2">${d.fecha}</td>
+                            <td class="border p-2 font-bold ${d.tipoDesc==='Hora Extra' ? 'text-petco-blue' : 'text-petco-red'}">${d.tipoDesc}</td>
+                            <td class="border p-2">${d.empId}</td>
+                            <td class="border p-2">${d.nombre}</td>
+                            <td class="border p-2">${d.areaApoyo || d.area || '-'}</td>
+                            <td class="border p-2 text-center">${horario}</td>
+                            <td class="border p-2 text-center font-bold">${d.horas}${d.horas !== '-' ? 'h' : ''}</td>
+                            <td class="border p-2"></td>
+                        </tr>
+                    `;
+                });
+            }
+            html += `</tbody></table>`;
+            
+            if(tipo === 'he' || tipo === 'ambos') {
+                const totalHE = data.filter(d => d.tipoDesc === 'Hora Extra').reduce((acc, curr) => acc + parseInt(curr.horas||0), 0);
+                html += `<p class="mt-4 text-right font-bold text-lg">Total Horas Extras Semanales: ${totalHE}</p>`;
+            }
+
+            document.getElementById('print-content').innerHTML = html;
+            
+            document.getElementById('print-section').classList.remove('hidden');
+            document.getElementById('btn-print-report').classList.remove('hidden');
+            document.getElementById('btn-excel-report').classList.remove('hidden');
+        }
+
+        function exportExcel() {
+            const period = document.getElementById('print-period').innerText;
+            const tableElement = document.querySelector('#print-content table');
+            const wb = XLSX.utils.table_to_book(tableElement, {sheet: "Reporte"});
+            XLSX.writeFile(wb, `Reporte_CEDIS_Petco_${period.replace(/ /g, '_')}.xlsx`);
+        }
+    </script>
+</body>
+</html>
